@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -22,6 +23,7 @@ from .routes.websocket import router as ws_router
 from .streamers.abstract_streamer import AbstractStreamer
 from .streamers.bluesky.create_post import CreatePostStreamer
 from .streamers.coinbase.ticker import TickerStreamer
+from .streamers.meteochile.streamer import MeteoChileStreamer
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,13 @@ async def lifespan(app: FastAPI):
     router_port = getattr(app.state, "router_port", 5000)
     stream_listener_port = getattr(app.state, "stream_listener_port", 5001)
     starting_query_port = getattr(app.state, "starting_query_port", 5002)
+    meteochile_user = os.getenv("METEOCHILE_USER")
+    meteochile_token = os.getenv("METEOCHILE_TOKEN")
+
+    if bool(meteochile_user) != bool(meteochile_token):
+        raise RuntimeError("METEOCHILE_USER and METEOCHILE_TOKEN must be configured together")
+    if not meteochile_user and not meteochile_token:
+        logger.warning("MeteoChile streamer disabled: credentials are not configured")
 
     await init_db()
 
@@ -52,10 +61,12 @@ async def lifespan(app: FastAPI):
             pycer.PyClient("tcp://localhost", router_port) as streamer_client,
             pycer.PyStreamer("tcp://localhost", stream_listener_port) as py_streamer,
         ):
-            streamers = [
+            streamers: list[AbstractStreamer[Any]] = [
                 TickerStreamer(streamer_client, py_streamer),
                 CreatePostStreamer(streamer_client, py_streamer),
             ]
+            if meteochile_user and meteochile_token:
+                streamers.append(MeteoChileStreamer(streamer_client, py_streamer, meteochile_user, meteochile_token))
             init_stream_routes(engine, streamers)
             init_websocket_routes(engine, streamers)
 

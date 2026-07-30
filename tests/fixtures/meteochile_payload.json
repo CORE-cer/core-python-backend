@@ -1,0 +1,45 @@
+{
+  "datosEstaciones": [
+    {
+      "estacion": {
+        "codigoNacional": "330020",
+        "codigoWmo": "85574",
+        "codigoOaci": "SCEL",
+        "nombreEstacion": "Quinta Normal",
+        "latitud": "-33.445",
+        "longitud": "-70.682",
+        "altura": "520"
+      },
+      "datos": [
+        {
+          "momento": "2026-07-30 12:00:00",
+          "temperatura": "18.4 °C",
+          "temperatura2m": "19.1 °C",
+          "temperatura10m": "20.3 °C",
+          "temperatura30m": "21.2 °C",
+          "puntoRocio": "10.7 °C",
+          "temperaturaMinima12h": "7.5 °C",
+          "temperaturaMaxima12h": "22.8 °C",
+          "humedadRelativa": "58 %",
+          "radiacionGlobal": "345 W/m²",
+          "presionEstacion": "956.4 hPa",
+          "presionNivelMar": "1013.2 hPa",
+          "presionNivelEstandar": "1013.0 hPa",
+          "precipitacion1m": "0 mm",
+          "precipitacion6h": "1.2 mm",
+          "precipitacion24h": "4.8 mm",
+          "direccionViento": "180 °",
+          "velocidadViento": "12 kt",
+          "direccionVientoPromedio2m": "175 °",
+          "velocidadVientoPromedio2m": "10 kt",
+          "direccionVientoPromedio10m": "170 °",
+          "velocidadVientoPromedio10m": "11 kt",
+          "direccionVientoMaxima2m": "225 °",
+          "velocidadVientoMaxima2m": "18 kt",
+          "direccionVientoMaxima10m": "230 °",
+          "velocidadVientoMaxima10m": "20 kt"
+        }
+      ]
+    }
+  ]
+}

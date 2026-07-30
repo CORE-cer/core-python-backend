@@ -1,4 +1,7 @@
-.PHONY: lint format typecheck check fix
+.PHONY: lint format typecheck check fix test
+
+test:
+	uv run python -m unittest discover -s tests
 
 lint:
 	uv run ruff check .
