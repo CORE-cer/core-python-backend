@@ -1,5 +1,6 @@
 import copy
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest import IsolatedAsyncioTestCase, TestCase
@@ -15,17 +16,22 @@ with FIXTURE_PATH.open(encoding="utf-8") as fixture_file:
     OFFICIAL_PAYLOAD: dict[str, Any] = json.load(fixture_file)
 
 
-def observations_at(*moments: str, station_code: str = "330020") -> list[Any]:
+def observations_at(
+    *moments: str,
+    station_code: str = "330020",
+    poll_at: datetime | None = None,
+) -> list[Any]:
     payload = copy.deepcopy(OFFICIAL_PAYLOAD)
     station = payload["datosEstaciones"][0]
     station["estacion"]["codigoNacional"] = station_code
     station["datos"] = [{**station["datos"][0], "momento": moment} for moment in moments]
-    return normalize_payload(payload)
+    return normalize_payload(payload, poll_at)
 
 
 class MeteoChileNormalizationTests(TestCase):
     def test_official_payload_normalizes_documented_metrics_and_units(self) -> None:
-        observations = normalize_payload(OFFICIAL_PAYLOAD)
+        poll_at = datetime(2026, 7, 30, 13, 0, tzinfo=UTC)
+        observations = normalize_payload(OFFICIAL_PAYLOAD, poll_at)
 
         self.assertEqual(len(observations), 1)
         observation = observations[0]
@@ -34,6 +40,7 @@ class MeteoChileNormalizationTests(TestCase):
         self.assertEqual(observation.icao_code, "SCEL")
         self.assertEqual(observation.station_name, "Quinta Normal")
         self.assertEqual(observation.observed_at.isoformat(), "2026-07-30T12:00:00+00:00")
+        self.assertEqual(observation.poll_at, poll_at)
 
         expected_values = {
             "temperature": 18.4,
@@ -66,13 +73,24 @@ class MeteoChileNormalizationTests(TestCase):
             self.assertAlmostEqual(getattr(observation, name), expected)
             self.assertTrue(getattr(observation, f"{name}_valid"))
 
+    def test_all_records_in_payload_share_poll_time(self) -> None:
+        poll_at = datetime(2026, 7, 30, 13, 0, tzinfo=UTC)
+        payload = copy.deepcopy(OFFICIAL_PAYLOAD)
+        record = payload["datosEstaciones"][0]["datos"][0]
+        payload["datosEstaciones"][0]["datos"].append({**record, "momento": "2026-07-30 12:05:00"})
+
+        observations = normalize_payload(payload, poll_at)
+
+        self.assertEqual(len(observations), 2)
+        self.assertEqual({observation.poll_at for observation in observations}, {poll_at})
+
     def test_null_and_wrong_unit_metrics_are_invalid_but_zero_is_valid(self) -> None:
         payload = copy.deepcopy(OFFICIAL_PAYLOAD)
         record = payload["datosEstaciones"][0]["datos"][0]
         record["temperatura"] = None
         record["humedadRelativa"] = "58 °C"
         record["presionEstacion"] = {"valor": "956.4", "unidad": "mm"}
-        record["precipitacion1m"] = "0 mm"
+        record["aguaCaidaDelMinuto"] = "0 mm"
 
         observation = normalize_payload(payload)[0]
 
@@ -116,12 +134,24 @@ class MeteoChileWatermarkTests(TestCase):
         send_observation.assert_not_called()
 
     def test_later_timestamp_sends_once_equal_and_older_are_ignored(self) -> None:
-        self.streamer.process_observations(observations_at("2026-07-30 12:00:00"), 7)
+        self.streamer.process_observations(
+            observations_at("2026-07-30 12:00:00", poll_at=datetime(2026, 7, 30, 13, 0, tzinfo=UTC)),
+            7,
+        )
 
         with patch.object(self.streamer, "_send_observation") as send_observation:
-            self.streamer.process_observations(observations_at("2026-07-30 12:05:00"), 7)
-            self.streamer.process_observations(observations_at("2026-07-30 12:05:00"), 7)
-            self.streamer.process_observations(observations_at("2026-07-30 11:55:00"), 7)
+            self.streamer.process_observations(
+                observations_at("2026-07-30 12:05:00", poll_at=datetime(2026, 7, 30, 13, 1, tzinfo=UTC)),
+                7,
+            )
+            self.streamer.process_observations(
+                observations_at("2026-07-30 12:05:00", poll_at=datetime(2026, 7, 30, 13, 2, tzinfo=UTC)),
+                7,
+            )
+            self.streamer.process_observations(
+                observations_at("2026-07-30 11:55:00", poll_at=datetime(2026, 7, 30, 13, 3, tzinfo=UTC)),
+                7,
+            )
 
         send_observation.assert_called_once()
         self.assertEqual(send_observation.call_args.args[0].observed_at.isoformat(), "2026-07-30T12:05:00+00:00")
@@ -139,3 +169,42 @@ class MeteoChileWatermarkTests(TestCase):
             self.streamer.process_observations(observations_at("2026-07-30 11:10:00", station_code="330021"), 7)
 
         send_observation.assert_called_once()
+
+
+class MeteoChileDeclarationTests(TestCase):
+    def test_metric_validity_attributes_use_core_boolean_type(self) -> None:
+        declaration = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token").stream_declaration
+
+        self.assertIn("temperature_valid: boolean", declaration)
+        self.assertNotRegex(declaration, r"_valid:\s*bool(?:\s|,|$)")
+
+    def test_poll_and_source_time_types_are_declared_without_quarantine(self) -> None:
+        streamer = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token")
+
+        declaration = streamer.stream_declaration
+        self.assertIn("observed_at: int", declaration)
+        self.assertIn("poll_at: primary_time", declaration)
+        self.assertNotIn("observed_at: date", declaration)
+        self.assertIsNone(streamer.option_declaration)
+
+    def test_event_uses_int_for_source_time_and_primary_time_for_poll_time(self) -> None:
+        poll_at = datetime(2026, 7, 30, 13, 0, tzinfo=UTC)
+        observation = normalize_payload(OFFICIAL_PAYLOAD, poll_at)[0]
+        streamer = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token")
+        streamer.event_name_to_unique_id["Observation"] = 7
+
+        event = streamer.create_event(observation)
+
+        self.assertEqual(event.get_attributes_as_list()[7], int(observation.observed_at.timestamp() * 1e9))
+        self.assertEqual(event.get_attributes_as_list()[8], int(poll_at.timestamp() * 1e9))
+
+    def test_poll_time_is_monotonic(self) -> None:
+        streamer = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token")
+
+        with patch("core_backend.streamers.meteochile.streamer.datetime") as clock:
+            clock.now.return_value = datetime(2026, 7, 30, 13, 0, tzinfo=UTC)
+            first_poll_at = streamer.capture_poll_at()
+            second_poll_at = streamer.capture_poll_at()
+
+        self.assertEqual(first_poll_at, datetime(2026, 7, 30, 13, 0, tzinfo=UTC))
+        self.assertGreater(second_poll_at, first_poll_at)

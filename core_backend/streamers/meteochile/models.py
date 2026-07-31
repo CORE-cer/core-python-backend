@@ -51,6 +51,7 @@ class Observation(BaseModel):
     longitude: float
     altitude: float
     observed_at: datetime
+    poll_at: datetime
 
     temperature: float
     temperature_valid: bool
@@ -328,10 +329,13 @@ def _merged_station(station: dict[str, Any]) -> dict[str, Any]:
     return station
 
 
-def normalize_payload(payload: MeteoChilePayload | dict[str, Any]) -> list[Observation]:
+def normalize_payload(
+    payload: MeteoChilePayload | dict[str, Any], poll_at: datetime | None = None
+) -> list[Observation]:
     """Validate and normalize source records; invalid station records are omitted."""
 
     parsed = payload if isinstance(payload, MeteoChilePayload) else MeteoChilePayload.model_validate(payload)
+    shared_poll_at = poll_at if poll_at is not None else datetime.now(UTC)
     observations: list[Observation] = []
     for raw_station in parsed.datosEstaciones:
         if not isinstance(raw_station, dict):
@@ -358,6 +362,7 @@ def normalize_payload(payload: MeteoChilePayload | dict[str, Any]) -> list[Obser
                     "longitude": _metadata_float(_metadata_value(record_data, "longitude")),
                     "altitude": _metadata_float(_metadata_value(record_data, "altitude")),
                     "observed_at": observed_at,
+                    "poll_at": shared_poll_at,
                 }
             except (TypeError, ValueError):
                 continue

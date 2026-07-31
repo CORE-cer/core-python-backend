@@ -6,7 +6,7 @@ import logging
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, override
 
 import pycer
@@ -29,6 +29,7 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
         self._watermarks: dict[str, datetime] = {}
         self._recent_keys: dict[tuple[str, datetime], datetime] = {}
         self._baseline_complete = False
+        self._last_poll_at: datetime | None = None
 
     @property
     @override
@@ -39,7 +40,7 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
     @override
     def stream_declaration(self) -> str:
         metric_declarations = ",\n".join(
-            f"                {name}: double,\n                {name}_valid: bool" for name, _, _ in METRICS
+            f"                {name}: double,\n                {name}_valid: boolean" for name, _, _ in METRICS
         )
         return f"""
         CREATE STREAM MeteoChile {{
@@ -51,7 +52,8 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
                 latitude: double,
                 longitude: double,
                 altitude: double,
-                observed_at: primary_time,
+                observed_at: int,
+                poll_at: primary_time,
 {metric_declarations}
             }}
         }}
@@ -75,6 +77,7 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
     @override
     def create_event(self, model: Observation) -> Any:
         observed_at = pycer.PyIntValue(int(model.observed_at.timestamp() * 1e9))
+        poll_at = pycer.PyIntValue(int(model.poll_at.timestamp() * 1e9))
         attributes: list[Any] = [
             pycer.PyStringValue(model.station_code),
             pycer.PyStringValue(model.wmo_code),
@@ -84,24 +87,32 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
             pycer.PyDoubleValue(model.longitude),
             pycer.PyDoubleValue(model.altitude),
             observed_at,
+            poll_at,
         ]
         for name, _, _ in METRICS:
             attributes.extend(
                 (pycer.PyDoubleValue(getattr(model, name)), pycer.PyBoolValue(getattr(model, f"{name}_valid")))
             )
-        return pycer.PyEvent(self.get_event_id_from_model(model), attributes, observed_at)
+        return pycer.PyEvent(self.get_event_id_from_model(model), attributes, poll_at)
 
     async def setup_and_receive(self, stream_id: int) -> None:
         while True:
             try:
                 payload = await self.fetch_payload()
-                observations = normalize_payload(payload)
+                observations = normalize_payload(payload, self.capture_poll_at())
                 self.process_observations(observations, stream_id)
             except asyncio.CancelledError:
                 raise
             except Exception as error:
                 logger.warning("MeteoChile poll failed: %s", type(error).__name__)
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
+
+    def capture_poll_at(self) -> datetime:
+        poll_at = datetime.now(UTC)
+        if self._last_poll_at is not None and poll_at <= self._last_poll_at:
+            poll_at = self._last_poll_at + timedelta(microseconds=1)
+        self._last_poll_at = poll_at
+        return poll_at
 
     async def fetch_payload(self) -> MeteoChilePayload:
         query = urllib.parse.urlencode({"usuario": self.user, "token": self.token})
