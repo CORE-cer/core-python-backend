@@ -6,6 +6,7 @@ from typing import Any
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import MagicMock, patch
 
+import pycer
 from pydantic import ValidationError
 
 from core_backend.streamers.meteochile.models import normalize_payload
@@ -156,6 +157,25 @@ class MeteoChileWatermarkTests(TestCase):
         send_observation.assert_called_once()
         self.assertEqual(send_observation.call_args.args[0].observed_at.isoformat(), "2026-07-30T12:05:00+00:00")
 
+    def test_observations_are_sent_in_global_observed_time_order(self) -> None:
+        self.streamer.process_observations(
+            observations_at("2026-07-30 12:00:00", station_code="330020")
+            + observations_at("2026-07-30 12:00:00", station_code="330021"),
+            7,
+        )
+
+        with patch.object(self.streamer, "_send_observation") as send_observation:
+            self.streamer.process_observations(
+                observations_at("2026-07-30 12:10:00", station_code="330020")
+                + observations_at("2026-07-30 12:05:00", station_code="330021"),
+                7,
+            )
+
+        self.assertEqual(
+            [call.args[0].observed_at.isoformat() for call in send_observation.call_args_list],
+            ["2026-07-30T12:05:00+00:00", "2026-07-30T12:10:00+00:00"],
+        )
+
     def test_new_station_is_baselined_without_backfill(self) -> None:
         self.streamer.process_observations(observations_at("2026-07-30 12:00:00"), 7)
 
@@ -178,25 +198,29 @@ class MeteoChileDeclarationTests(TestCase):
         self.assertIn("temperature_valid: boolean", declaration)
         self.assertNotRegex(declaration, r"_valid:\s*bool(?:\s|,|$)")
 
-    def test_poll_and_source_time_types_are_declared_without_quarantine(self) -> None:
+    def test_observed_and_poll_time_types_and_quarantine_are_declared(self) -> None:
         streamer = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token")
 
         declaration = streamer.stream_declaration
-        self.assertIn("observed_at: int", declaration)
-        self.assertIn("poll_at: primary_time", declaration)
+        self.assertIn("observed_at: primary_time", declaration)
+        self.assertIn("poll_at: int", declaration)
         self.assertNotIn("observed_at: date", declaration)
-        self.assertIsNone(streamer.option_declaration)
+        self.assertEqual(streamer.option_declaration, "CREATE QUARANTINE { FIXED_TIME 10 minutes {MeteoChile} }")
 
-    def test_event_uses_int_for_source_time_and_primary_time_for_poll_time(self) -> None:
+    def test_event_uses_observed_time_as_primary_and_preserves_poll_time_attribute(self) -> None:
         poll_at = datetime(2026, 7, 30, 13, 0, tzinfo=UTC)
         observation = normalize_payload(OFFICIAL_PAYLOAD, poll_at)[0]
         streamer = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token")
         streamer.event_name_to_unique_id["Observation"] = 7
 
-        event = streamer.create_event(observation)
+        with patch("core_backend.streamers.meteochile.streamer.pycer.PyEvent", wraps=pycer.PyEvent) as py_event:
+            event = streamer.create_event(observation)
 
-        self.assertEqual(event.get_attributes_as_list()[7], int(observation.observed_at.timestamp() * 1e9))
-        self.assertEqual(event.get_attributes_as_list()[8], int(poll_at.timestamp() * 1e9))
+        attributes = event.get_attributes_as_list()
+        self.assertEqual(attributes[7], int(observation.observed_at.timestamp() * 1e9))
+        self.assertEqual(attributes[8], int(poll_at.timestamp() * 1e9))
+        self.assertIs(py_event.call_args.args[2], py_event.call_args.args[1][7])
+        self.assertIsNot(py_event.call_args.args[2], py_event.call_args.args[1][8])
 
     def test_poll_time_is_monotonic(self) -> None:
         streamer = MeteoChileStreamer(MagicMock(), MagicMock(), "user", "token")

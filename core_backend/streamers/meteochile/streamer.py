@@ -52,12 +52,17 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
                 latitude: double,
                 longitude: double,
                 altitude: double,
-                observed_at: int,
-                poll_at: primary_time,
+                observed_at: primary_time,
+                poll_at: int,
 {metric_declarations}
             }}
         }}
         """
+
+    @property
+    @override
+    def option_declaration(self) -> str | None:
+        return "CREATE QUARANTINE { FIXED_TIME 10 minutes {MeteoChile} }"
 
     @override
     def parse_message_json(self, message: str) -> Observation | None:
@@ -93,7 +98,7 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
             attributes.extend(
                 (pycer.PyDoubleValue(getattr(model, name)), pycer.PyBoolValue(getattr(model, f"{name}_valid")))
             )
-        return pycer.PyEvent(self.get_event_id_from_model(model), attributes, poll_at)
+        return pycer.PyEvent(self.get_event_id_from_model(model), attributes, observed_at)
 
     async def setup_and_receive(self, stream_id: int) -> None:
         while True:
@@ -142,18 +147,27 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
             self._baseline_complete = True
             return
 
+        eligible: list[Observation] = []
+        pending_watermarks = dict(self._watermarks)
+        pending_keys = set(self._recent_keys)
         for station_code, station_observations in grouped.items():
             if station_code not in self._watermarks:
                 self._watermarks[station_code] = newest_by_station[station_code]
                 continue
             for observation in sorted(station_observations, key=lambda item: item.observed_at):
                 key = (station_code, observation.observed_at)
-                watermark = self._watermarks[station_code]
-                if observation.observed_at <= watermark or key in self._recent_keys:
+                watermark = pending_watermarks[station_code]
+                if observation.observed_at <= watermark or key in pending_keys:
                     continue
-                self._send_observation(observation, stream_id)
-                self._watermarks[station_code] = observation.observed_at
-                self._recent_keys[key] = observation.observed_at
+                eligible.append(observation)
+                pending_watermarks[station_code] = observation.observed_at
+                pending_keys.add(key)
+
+        for observation in sorted(eligible, key=lambda item: item.observed_at):
+            key = (observation.station_code, observation.observed_at)
+            self._send_observation(observation, stream_id)
+            self._watermarks[observation.station_code] = observation.observed_at
+            self._recent_keys[key] = observation.observed_at
 
     def _evict_recent_keys(self, newest_observed_at: datetime | None) -> None:
         if newest_observed_at is None:
