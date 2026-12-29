@@ -44,8 +44,7 @@ class UpdateLogger:
         }
         if not self._baseline_complete:
             self._watermarks = {
-                station_code: observation.observed_at
-                for station_code, observation in newest_by_station.items()
+                station_code: observation.observed_at for station_code, observation in newest_by_station.items()
             }
             self._baseline_complete = True
             logger.info("MeteoChile baseline established: stations=%d", len(self._watermarks))

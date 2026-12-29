@@ -30,7 +30,9 @@ class MeteoChileUpdateLoggerTests(TestCase):
         with self.assertLogs("core_backend.streamers.meteochile.update_logger", level="INFO") as logs:
             self.update_logger.process_observations(observations_at("2026-07-30 12:00:00"))
 
-        self.assertEqual([record.getMessage() for record in logs.records], ["MeteoChile baseline established: stations=1"])
+        self.assertEqual(
+            [record.getMessage() for record in logs.records], ["MeteoChile baseline established: stations=1"]
+        )
 
     def test_strictly_newer_observation_is_logged(self) -> None:
         self.update_logger.process_observations(observations_at("2026-07-30 12:00:00"))
@@ -51,9 +53,7 @@ class MeteoChileUpdateLoggerTests(TestCase):
         self.update_logger.process_observations(observations_at("2026-07-30 12:05:00"))
 
         with self.assertNoLogs("core_backend.streamers.meteochile.update_logger", level="INFO"):
-            self.update_logger.process_observations(
-                observations_at("2026-07-30 12:05:00", "2026-07-30 11:55:00")
-            )
+            self.update_logger.process_observations(observations_at("2026-07-30 12:05:00", "2026-07-30 11:55:00"))
 
     def test_new_station_is_logged_as_baseline_without_historical_records(self) -> None:
         self.update_logger.process_observations(observations_at("2026-07-30 12:00:00"))
