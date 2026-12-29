@@ -62,7 +62,7 @@ class MeteoChileStreamer(AbstractStreamer[Observation]):
     @property
     @override
     def option_declaration(self) -> str | None:
-        return "CREATE QUARANTINE { FIXED_TIME 10 minutes {MeteoChile} }"
+        return "CREATE QUARANTINE { FIXED_TIME 15 minutes {MeteoChile} }"
 
     @override
     def parse_message_json(self, message: str) -> Observation | None:

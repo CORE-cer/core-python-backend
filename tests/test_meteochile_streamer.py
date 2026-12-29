@@ -205,7 +205,7 @@ class MeteoChileDeclarationTests(TestCase):
         self.assertIn("observed_at: primary_time", declaration)
         self.assertIn("poll_at: int", declaration)
         self.assertNotIn("observed_at: date", declaration)
-        self.assertEqual(streamer.option_declaration, "CREATE QUARANTINE { FIXED_TIME 10 minutes {MeteoChile} }")
+        self.assertEqual(streamer.option_declaration, "CREATE QUARANTINE { FIXED_TIME 15 minutes {MeteoChile} }")
 
     def test_event_uses_observed_time_as_primary_and_preserves_poll_time_attribute(self) -> None:
         poll_at = datetime(2026, 7, 30, 13, 0, tzinfo=UTC)
