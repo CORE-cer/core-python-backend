@@ -117,8 +117,8 @@ def _unit_key(value: str) -> str:
 _UNIT_ALIASES: dict[str, frozenset[str]] = {
     "c": frozenset({"°c", "c"}),
     "%": frozenset({"%"}),
-    "w/m2": frozenset({"w/m²", "w/m2", "w·m-2", "wm-2"}),
-    "hpa": frozenset({"hpa"}),
+    "w/m2": frozenset({"w/m²", "w/m2", "w·m-2", "wm-2", "watt/m2"}),
+    "hpa": frozenset({"hpa", "hpas", "hpas."}),
     "mm": frozenset({"mm"}),
     "degrees": frozenset({"°", "deg", "degree", "degrees"}),
     "kt": frozenset({"kt", "kts", "knot", "knots"}),
@@ -211,6 +211,7 @@ METRICS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "wind_direction_avg_2m",
         (
+            "direccionDelVientoPromedio2Minutos",
             "direccionDelVientoPromedio02Mts",
             "direccionDelVientoPromedio2Mts",
             "direccionVientoPromedio2m",
@@ -221,6 +222,7 @@ METRICS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "wind_speed_avg_2m",
         (
+            "fuerzaDelVientoPromedio2Minutos",
             "fuerzaDelVientoPromedio02Mts",
             "fuerzaDelVientoPromedio2Mts",
             "velocidadVientoPromedio2m",
@@ -230,17 +232,28 @@ METRICS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "wind_direction_avg_10m",
-        ("direccionDelVientoPromedio10Mts", "direccionVientoPromedio10m", "wind_direction_avg_10m"),
+        (
+            "direccionDelVientoPromedio10Minutos",
+            "direccionDelVientoPromedio10Mts",
+            "direccionVientoPromedio10m",
+            "wind_direction_avg_10m",
+        ),
         "degrees",
     ),
     (
         "wind_speed_avg_10m",
-        ("fuerzaDelVientoPromedio10Mts", "velocidadVientoPromedio10m", "wind_speed_avg_10m"),
+        (
+            "fuerzaDelVientoPromedio10Minutos",
+            "fuerzaDelVientoPromedio10Mts",
+            "velocidadVientoPromedio10m",
+            "wind_speed_avg_10m",
+        ),
         "kt",
     ),
     (
         "wind_direction_max_2m",
         (
+            "direccionDelViento02MinutosMax",
             "direccionDelViento02MtsMax",
             "direccionDelVientoMax02Mts",
             "direccionVientoMaxima2m",
@@ -250,12 +263,19 @@ METRICS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "wind_speed_max_2m",
-        ("fuerzaDelViento02MtsMax", "fuerzaDelVientoMax02Mts", "velocidadVientoMaxima2m", "wind_speed_max_2m"),
+        (
+            "fuerzaDelViento02MinutosMax",
+            "fuerzaDelViento02MtsMax",
+            "fuerzaDelVientoMax02Mts",
+            "velocidadVientoMaxima2m",
+            "wind_speed_max_2m",
+        ),
         "kt",
     ),
     (
         "wind_direction_max_10m",
         (
+            "direccionDelViento10MinutosMax",
             "direccionDelViento10MtsMax",
             "direccionDelVientoMax10Mts",
             "direccionVientoMaxima10m",
@@ -265,7 +285,13 @@ METRICS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "wind_speed_max_10m",
-        ("fuerzaDelViento10MtsMax", "fuerzaDelVientoMax10Mts", "velocidadVientoMaxima10m", "wind_speed_max_10m"),
+        (
+            "fuerzaDelViento10MinutosMax",
+            "fuerzaDelViento10MtsMax",
+            "fuerzaDelVientoMax10Mts",
+            "velocidadVientoMaxima10m",
+            "wind_speed_max_10m",
+        ),
         "kt",
     ),
 )
