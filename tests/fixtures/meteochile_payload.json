@@ -1,0 +1,45 @@
+{
+  "datosEstaciones": [
+    {
+      "estacion": {
+        "codigoNacional": "330020",
+        "codigoOMM": "85574",
+        "codigoOACI": "SCEL",
+        "nombreEstacion": "Quinta Normal",
+        "latitud": "-33.445",
+        "longitud": "-70.682",
+        "altura": "520"
+      },
+      "datos": [
+        {
+          "momento": "2026-07-30 12:00:00",
+          "temperatura": "18.4 °C",
+          "temperatura02Mts": "19.1 °C",
+          "temperatura10Mts": "20.3 °C",
+          "temperatura30Mts": "21.2 °C",
+          "puntoDeRocio": "10.7 °C",
+          "temperaturaMinima12Horas": "7.5 °C",
+          "temperaturaMaxima12Horas": "22.8 °C",
+          "humedadRelativa": "58 %",
+          "radiacionGlobalInst": "345.000 Watt/m2",
+          "presionEstacion": "956.4 hPas.",
+          "presionNivelDelMar": "1013.2 hPas.",
+          "presionNivelEstandar": "1013.0 hPas.",
+          "aguaCaidaDelMinuto": "0 mm",
+          "aguaCaida6Horas": "1.2 mm",
+          "aguaCaida24Horas": "4.8 mm",
+          "direccionDelViento": "180 °",
+          "fuerzaDelViento": "12 kt",
+          "direccionDelVientoPromedio2Minutos": "175 °",
+          "fuerzaDelVientoPromedio2Minutos": "10 kt",
+          "direccionDelVientoPromedio10Minutos": "170 °",
+          "fuerzaDelVientoPromedio10Minutos": "11 kt",
+          "direccionDelViento02MinutosMax": "225 °",
+          "fuerzaDelViento02MinutosMax": "18 kt",
+          "direccionDelViento10MinutosMax": "230 °",
+          "fuerzaDelViento10MinutosMax": "20 kt"
+        }
+      ]
+    }
+  ]
+}
